@@ -1,7 +1,8 @@
-package hivels
+package internal
 
 import (
-	"time"
+	"log"
+	"os"
 	"io/fs"
 	"sync"
 	"path/filepath"
@@ -10,14 +11,28 @@ import (
 
 type Iconmap map[string]string
 
+type Attribute struct {
+        Writeable, Readable, Executable bool
+}
+
+type ItemMeta struct {
+        Path		string
+	IsDir		bool
+        LastMDate       string
+        Icon            string
+        OwnerNames      []string
+        Permission      string
+        Size            int64
+        Attributes      Attribute
+}
+
 var (
 	Pool = pond.NewPool(1000, pond.WithQueueSize(0))
 	mux sync.Mutex
-	FilesData       []File
-	DirsData        []Dir
+	Data       []ItemMeta
 )
 
-var FileIconMap = Iconmap{
+var fileiconmap = Iconmap{
         // --- Documents & Text ---
         ".txt":  "📄", // Plain Text
         ".md":   "📝", // Markdown Document
@@ -26,7 +41,7 @@ var FileIconMap = Iconmap{
         ".odt":  "📜", // OpenDocument Text (Linux standard)
         ".xlsx": "🟩", // Excel Spreadsheet
         ".pptx": "🟧", // PowerPoint Presentation
-        
+
         // Native Preview Focus) ---
         ".html":  "🌐", // HTML Web Page
         ".htm":   "🌐", // HTML Web Page (Alternative)
@@ -34,8 +49,10 @@ var FileIconMap = Iconmap{
         ".js":    "🟨", // JavaScript Source (Native System Code)
         ".mjs":   "🟨", // ES Module JavaScript File
         ".ts":    "🔷", // TypeScript File
-        
-        // --- Web Layout Frameworks & Preprocessors ---
+
+        // --- Web Layout Frameworks & 
+
+        // Preprocessors ---
         ".jsx":   "⚛️", // React JSX File
         ".tsx":   "⚛️", // React TSX File
         ".vue":   "🟢", // Vue.js Single File Component
@@ -110,95 +127,92 @@ var FileIconMap = Iconmap{
         ".ini":   "🔧", // Initialization Configuration File
  }
 
-func (p Iconmap) isIcon(fp *string) {
-	ext := filepath.Ext((*fp))
-	if ext == "" {
-		return "[?]"
+func (p Iconmap) isIcon(d fs.FileInfo) string {
+	if !d.IsDir() {
+		ext := filepath.Ext(d.Name())
+		if icon, ok := p[ext]; ok {
+			return icon
+		}
+		return "[icon]"
 	}
-
-	if icon, ok := Iconmap[ext]; ok {
-		return icon
-	}
-
-	return "📁"
+	return "📂"
 }
 
-type Attribute struct {
-	Writeable, Readable, Executable bool
-}
+func ModesControl(all, xal, dir, resur, igit bool, targetp []string) (*[]ItemMeta, error) {
+	rootp := func() string {
+		if len(targetp) == 1 {
+			abs, err := filepath.Abs(targetp[0])
+			if err != nil {
+				log.Panic(err)
+			}
+			return abs
+		}
 
-type File struct {
-	FilePath	string
-	LastMDate	time.Time
-	Icon		string
-	OwnerNames      []string
-//	Hidden		bool
-	Permission	string
-	Size		int64
-	Attributes	Attribute
-}
+		wd, err := os.Getwd()
+		if err != nil {
+			log.Panic(err)
+		}
 
-type Dir struct {
-        DirPath        string
-        OwnerNames     []string
-//        Hidden         bool
-        Permission     string
-        Size           int64
-        Attributes     Attribute
-}
+		return wd
+	}()
 
-func ModesControl(all, xal, dir, resur, igit bool) (*[]File, *[]Dir, error) {
-	walkerr := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+	walkerr := filepath.WalkDir(rootp, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 
 		if !resur {
-			if filepath.Dir(path) != "." {
-				return filePath.SkiDir
+			if filepath.Dir(path) != rootp {
+				return nil
 			}
 		}
 
-		if ignit {
-			if ok := filepath.HasPrefix(path, "./git"); ok {
-				return filePath.SkiDir
+		if igit {
+			if ok := filepath.HasPrefix(path, ".git"); ok {
+				return filepath.SkipDir
 			}
+		}
+
+
+		dd, _ := d.Info()
+
+		if dd.Name() == "." {
+			return nil
 		}
 
 		if d.IsDir() {
 			if dir { // If "Directories only, No content" argu is True
 				Pool.Submit(func() {
-					worker(fph, d, &FilesData, &DirsData, true)
+					worker(path, dd, &Data)
 				})
 				return nil
 			}
-			Pool.Submit(func() {
-				worker(fph, d, &FilesData, &DirsData, true)
-			})
-			return nil
 		}
 
 		Pool.Submit(func() {
-			worker(fph, d, &FilesData, &DirsData, false)
+			worker(path, dd, &Data)
 		})
 		return nil
 	})
 
 	if walkerr != nil {
-		return &[]File{}, &[]Dir{}, walkerr
+		return &[]ItemMeta{}, walkerr
 	}
 
 	Pool.StopAndWait()
-	return &FilesData, &DirsData, nil
+	return &Data, nil
 }
 
-func worker(path, d fs.FileInfo, fds *[]File, dds *[]Dir, isdir bool) {
+func worker(path string, d fs.FileInfo, data *[]ItemMeta) {
 	var (
 		idGet = func(dd fs.FileInfo) []string {
-			uid := fileInfo.Sys().(*os.FileInfo).Uid()
-		   	gid := fileInfo.Sys().(*os.FileInfo).Gid()
+/*
+			uid := dd.Sys().(os.FileInfo).Uid()
+		   	gid := dd.Sys().(os.FileInfo).Gid()
 
 	    		return []string(string(uid), string(gid))
+*/
+			return []string{"tester1", "tester2"}
 		}
 
 		PermGet = func(dd fs.FileInfo, r, w, x bool) bool {
@@ -214,50 +228,34 @@ func worker(path, d fs.FileInfo, fds *[]File, dds *[]Dir, isdir bool) {
 			} else if x {
 				return executable
 			}
+
+			return false
 		}
 	)
 
 
-	info, err := d.Lstat(path)
-	if err != nil {
-		return
-	}
+//	info, err := os.Lstat(path)
+//	if err != nil {
+//		return
+//	}
 
-	mode := info.Mode()
-
-	if isdir {
-		data := Dir{
-		        DirPath:        path,
-	        	OwnerNames:	idGet(info),
-		        Permission:	mode.String(),
-		        Size:           info.Size(),
-		        Attributes: Attribute{
-		  	      Writeable:	PermGet(info, false, true, false),
-	        	      Readable:		PermGet(info, true, false, false),
-			      Executable:	PermGet(info, false, false, true),
-	        	},
-        	}
-		mux.Lock()
-		defer mux.Unlock()
-	        (*dds) = append((*dds), data)
-		return
-	}
-
-	data := File{
-		FilePath:       path,
-		LastMDate:      info.ModTime(),
-		Icon:           FileIconMap.isIcon(path),
-		OwnerNames:	idGet(info),
+	mode := d.Mode()
+	itemInfo := ItemMeta{
+		Path:		path,
+		IsDir:		d.IsDir(),
+		LastMDate:      (d.ModTime()).Format("Nov 2 2006, 03:04:05"),
+		Icon:           fileiconmap.isIcon(d),
+		OwnerNames:	idGet(d),
 		Permission:	mode.String(),
-		Size:           info.Size(),
+		Size:           d.Size(),
                 Attributes: Attribute{
-			Writeable:        PermGet(info, false, true, false),
-			Readable:         PermGet(info, true, false, false),
-			Executable:       PermGet(info, false, false, true),
+			Writeable:        PermGet(d, false, true, false),
+			Readable:         PermGet(d, true, false, false),
+			Executable:       PermGet(d, false, false, true),
 		},
 	}
 	mux.Lock()
-	defer mux.Unlock()
-	(*fds) = append((*fds), data)
+	(*data) = append((*data), itemInfo)
+	mux.Unlock()
 
 }
