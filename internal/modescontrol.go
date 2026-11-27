@@ -1,10 +1,14 @@
 package internal
 
 import (
-	"log"
 	"os"
+	"io"
 	"io/fs"
 	"sync"
+	"slices"
+	"strings"
+	"time"
+	"runtime"
 	"path/filepath"
 	"github.com/alitto/pond/v2"
 )
@@ -12,24 +16,31 @@ import (
 type Iconmap map[string]string
 
 type Attribute struct {
-        Writeable, Readable, Executable bool
+        Writable, Readable, Executable bool
 }
 
 type ItemMeta struct {
         Path		string
-	IsDir		bool
-        LastMDate       string
         Icon            string
-        OwnerNames      []string
         Permission      string
+
+        OwnerNames      []string
+
+	IsDir		bool
+
+        LastMDate       time.Time
+
         Size            int64
+
         Attributes      Attribute
 }
 
 var (
-	Pool = pond.NewPool(1000, pond.WithQueueSize(0))
-	mux sync.Mutex
-	Data       []ItemMeta
+	mux		sync.Mutex
+	ignoredItems = map[string][]string{
+		"files":	[]string{".git", "__pycache__"},
+		"dirs":		[]string{".gitignore", ".ignore"},
+	}
 )
 
 var fileiconmap = Iconmap{
@@ -129,31 +140,47 @@ var fileiconmap = Iconmap{
 
 func (p Iconmap) isIcon(d fs.FileInfo) string {
 	if !d.IsDir() {
-		ext := filepath.Ext(d.Name())
+		//ext := filepath.Ext(d.Name())
+		ext := strings.ToLower(filepath.Ext(d.Name()))
 		if icon, ok := p[ext]; ok {
 			return icon
 		}
-		return "[icon]"
+		return "[❓]"
 	}
 	return "📂"
 }
 
-func ModesControl(all, xal, dir, resur, igit bool, targetp []string) (*[]ItemMeta, error) {
+func ModesControl(xal, dir, resur bool, ignoredfps []string, targetp []string) (*[]ItemMeta, error) {
+	// Determines root path..and usual shit😒..I suck at UI
+	itemsdata :=	[]ItemMeta{}
+	pool :=		pond.NewPool(1000, pond.WithQueueSize(0))
+
 	rootp := func() string {
 		if len(targetp) == 1 {
 			abs, err := filepath.Abs(targetp[0])
-			if err != nil {
-				log.Panic(err)
+			if err == nil {
+				return abs
 			}
-			return abs
 		}
 
 		wd, err := os.Getwd()
 		if err != nil {
-			log.Panic(err)
+			return "."
 		}
 
 		return wd
+	}()
+
+	ignoredfps = func() []string {
+		data := []string{}
+		for _, v := range ignoredfps {
+			absFP, err := filepath.Abs(v)
+			if err != nil {
+				continue
+			}
+			data = append(data, absFP)
+		}
+		return data
 	}()
 
 	walkerr := filepath.WalkDir(rootp, func(path string, d fs.DirEntry, err error) error {
@@ -161,37 +188,50 @@ func ModesControl(all, xal, dir, resur, igit bool, targetp []string) (*[]ItemMet
 			return err
 		}
 
-		if !resur {
-			if filepath.Dir(path) != rootp {
+		dd, dderr := os.Lstat(path)
+                if dderr != nil {
+                        return nil
+                }
+
+		validDir := dd.IsDir()
+
+                if (!resur && path != rootp) && (filepath.Dir(path) != rootp) {
+                        return filepath.SkipDir
+                }
+
+		if xal {
+			if validDir && slices.Contains(ignoredItems["dirs"], dd.Name()) {
+				return filepath.SkipDir
+			}
+
+			if !validDir && slices.Contains(ignoredItems["files"], dd.Name()) {
 				return nil
 			}
 		}
 
-		if igit {
-			if ok := filepath.HasPrefix(path, ".git"); ok {
+                if dd.Name() == "." {
+                        return nil
+                }
+
+		if len(ignoredfps) != 0 && slices.Contains(ignoredfps, path) {
+			if validDir {
 				return filepath.SkipDir
 			}
-		}
-
-
-		dd, _ := d.Info()
-
-		if dd.Name() == "." {
 			return nil
 		}
 
-		if d.IsDir() {
-			if dir { // If "Directories only, No content" argu is True
-				Pool.Submit(func() {
-					worker(path, dd, &Data)
-				})
-				return nil
-			}
+		if validDir && dir { // If "Directories only, No content" argu is True
+			pool.Submit(func() {
+				worker(path, dd, &itemsdata)
+			})
+			return nil
 		}
 
-		Pool.Submit(func() {
-			worker(path, dd, &Data)
-		})
+		if !dir {
+			pool.Submit(func() {
+				worker(path, dd, &itemsdata)
+			})
+		}
 		return nil
 	})
 
@@ -199,61 +239,113 @@ func ModesControl(all, xal, dir, resur, igit bool, targetp []string) (*[]ItemMet
 		return &[]ItemMeta{}, walkerr
 	}
 
-	Pool.StopAndWait()
-	return &Data, nil
+	pool.StopAndWait()
+	return &itemsdata, nil
+}
+
+func getUid(dd fs.FileInfo) []string {
+	return []string{"tester1", "tester2"}
+}
+
+func isReadable(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+
+	// On some systems, opening a directory succeeds even if listing fails.
+	// ReadDir(1) ensures you can actually read its contents.
+	info, err := f.Stat()
+	if err == nil && info.IsDir() {
+		_, err = f.ReadDir(1)
+		return err == nil || err == io.EOF
+	}
+	return true
+}
+
+func isWritable(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+
+	if info.IsDir() {
+		// Create a temp file to verify actual write access on both Windows and Unix
+		tmp, err := os.CreateTemp(path, ".permcheck-*")
+		if err != nil {
+			return false
+		}
+		name := tmp.Name()
+		tmp.Close()
+		os.Remove(name)
+		return true
+	}
+
+	// O_WRONLY without O_CREATE or O_TRUNC checks write access without modifying content
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return true
+}
+
+func isExecutable(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+
+	// For directories: check if traversable
+	if info.IsDir() {
+		_, err := os.ReadDir(path)
+		return err == nil
+	}
+
+	if runtime.GOOS == "windows" {
+		ext := strings.ToLower(filepath.Ext(path))
+		if ext == "" {
+			return false
+		}
+		pathExt := os.Getenv("PATHEXT")
+		if pathExt == "" {
+			pathExt = ".com;.exe;.bat;.cmd"
+		}
+		for _, allowed := range strings.Split(strings.ToLower(pathExt), ";") {
+			if ext == allowed {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Unix-like systems: check if any execute bit (user, group, or other) is set
+	return info.Mode().Perm()&0111 != 0
 }
 
 func worker(path string, d fs.FileInfo, data *[]ItemMeta) {
-	var (
-		idGet = func(dd fs.FileInfo) []string {
-/*
-			uid := dd.Sys().(os.FileInfo).Uid()
-		   	gid := dd.Sys().(os.FileInfo).Gid()
-
-	    		return []string(string(uid), string(gid))
-*/
-			return []string{"tester1", "tester2"}
-		}
-
-		PermGet = func(dd fs.FileInfo, r, w, x bool) bool {
-			perm := dd.Mode().Perm() // e.g. 0664
-			readable   := perm&0444 != 0 // any read bit set
-			writable   := perm&0222 != 0 // any write bit set
-			executable := perm&0111 != 0 // any execute bit set
-
-			if r {
-				return readable
-			} else if w {
-				return writable
-			} else if x {
-				return executable
-			}
-
-			return false
-		}
-	)
-
-
-//	info, err := os.Lstat(path)
-//	if err != nil {
-//		return
-//	}
-
 	mode := d.Mode()
 	itemInfo := ItemMeta{
 		Path:		path,
 		IsDir:		d.IsDir(),
-		LastMDate:      (d.ModTime()).Format("Nov 2 2006, 03:04:05"),
+		LastMDate:      d.ModTime(),
 		Icon:           fileiconmap.isIcon(d),
-		OwnerNames:	idGet(d),
+		OwnerNames:	getUid(d),
 		Permission:	mode.String(),
-		Size:           d.Size(),
+		Size:           func() int64 {
+			if d.IsDir() {
+				return int64(0)
+			}
+			return d.Size()
+		}(),
                 Attributes: Attribute{
-			Writeable:        PermGet(d, false, true, false),
-			Readable:         PermGet(d, true, false, false),
-			Executable:       PermGet(d, false, false, true),
+			Writable:	isWritable(path),
+			Readable:	isReadable(path),
+			Executable:	isExecutable(path),
 		},
 	}
+
 	mux.Lock()
 	(*data) = append((*data), itemInfo)
 	mux.Unlock()
