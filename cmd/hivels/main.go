@@ -1,78 +1,95 @@
 package main
 
 import (
-	"log"
+//	"fmt"
 	"os"
 	"path/filepath"
 
-	internal "hivels/internal"
+	"hivels/internal"
+
 	"github.com/spf13/cobra"
 )
 
-func init() {
-	rootcmd.Flags().BoolVarP(&xall, "almost-all", "a", false, "exclude hidden files, git objects..etc")
-	rootcmd.Flags().BoolVarP(&directory, "directory", "d", false, "list directories paths information only, No file contents")
-	rootcmd.Flags().BoolVarP(&recursive, "recursive", "R", false, "Recurse into nested directory and sub-directories")
-
-	rootcmd.Flags().StringSliceVarP(&ignoredfps, "ignore", "G", []string{}, "Ignore stated files objects and directories")
-
-	rootcmd.Flags().StringSliceVarP(&sort_by_perm, "sort-by-permission", "x", []string{}, "")
-
-	rootcmd.Flags().BoolVarP(&sort_size, "sort-size", "S", false, "")
-	rootcmd.Flags().BoolVarP(&sort_mtime, "sort-mtime", "T", false, "")
-	rootcmd.Flags().BoolVarP(&colour, "colour", "c", false, "colourized output?")
-	rootcmd.Flags().BoolVarP(&human_readable_size, "readable-size", "Z", false, "make file sizes human readable")
-	rootcmd.Flags().BoolVarP(&bare, "bare", "B", false, "print only paths/files. no extra info")
-}
+const version = "0.1.0"
 
 var (
 	// Scan Controls
-	xall		bool
-	directory	bool
-	recursive	bool
-	ignoredfps	[]string
+	almostAll  bool
+	directory  bool
+	recursive  bool
+	ignoredFPs []string
 
 	// Sorting
-        sort_by_perm	[]string
-	sort_size	bool // sort by size *acceptable_size_arg*
-	sort_mtime	bool // sort by modified timr *acceptable_mtime_arg*
+	sortByPerm []string
+	sortSize   bool
+	sortMtime  bool
 
 	// Visuals
-	colour		bool
-	human_readable_size	bool
-	bare		bool
-
-	rootcmd = &cobra.Command{
-		Use:   "hivels",
-		Short: "A blazing-fast, cross-platform file listing utility written in Go.",
-		Long:  "HiveLS bridges the gap between Unix (`ls`) and Windows (`dir`) by accepting parameters from both ecosystems, organizing your directories as cleanly as a honeycomb.",
-		Args: cobra.MaximumNArgs(1),
-		Run: func(cmd *cobra.Command, args []string) {
-			data, err := internal.ModesControl(xall, directory, recursive, ignoredfps, args)
-			if err != nil {
-				log.Panic(err)
-			}
-
-			sorted_data := internal.FilterData(
-				data,
-				sort_by_perm,
-				sort_size,
-				sort_mtime,
-			)
-
-			internal.PTT(
-				sorted_data,
-				colour,
-				human_readable_size,
-				bare,
-			)
-		},
-	}
+	colour            bool
+	humanReadableSize bool
+	bare              bool
+	iconDisplay	  bool
 )
 
+var rootCmd = &cobra.Command{
+	Use:     "hivels [path]",
+	Short:   "A cross-platform file listing utility written in Go.",
+	Long:    "HiveLS bridges the gap between Unix (ls) and Windows (dir) by accepting parameters from both ecosystems, organizing your directories as cleanly as a honeycomb.",
+	Version: version,
+	Args:    cobra.MaximumNArgs(1),
+	// Prevents Cobra from printing usage text on runtime errors
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		data, err := internal.ModesControl(almostAll, directory, recursive, ignoredFPs, args)
+		if err != nil {
+			return err
+		}
+
+		sortedData := internal.FilterData(
+			data,
+			sortByPerm,
+			sortSize,
+			sortMtime,
+		)
+
+		internal.PTT(
+			sortedData,
+			colour,
+			humanReadableSize,
+			bare,
+			iconDisplay,
+		)
+
+		return nil
+	},
+}
+
+func init() {
+	// Scan Controls
+	rootCmd.Flags().BoolVarP(&almostAll, "almost-all", "a", false, "include hidden files and directories (excluding . and ..)")
+	rootCmd.Flags().BoolVarP(&directory, "directory", "d", false, "list directories themselves, not their contents")
+	rootCmd.Flags().BoolVarP(&recursive, "recursive", "R", false, "list subdirectories recursively")
+	rootCmd.Flags().StringSliceVarP(&ignoredFPs, "ignore", "G", []string{}, "comma-separated list of file or directory patterns to ignore")
+
+	// Sorting & Filtering
+	rootCmd.Flags().StringSliceVarP(&sortByPerm, "sort-by-permission", "x", []string{}, "filter or sort entries by specific permission modes (e.g., rwx, 755)")
+	rootCmd.Flags().BoolVarP(&sortSize, "sort-size", "S", false, "sort entries by file size, largest first")
+	rootCmd.Flags().BoolVarP(&sortMtime, "sort-mtime", "T", false, "sort entries by modification time, newest first")
+
+	// Visuals
+	rootCmd.Flags().BoolVarP(&colour, "colour", "c", false, "enable colorized output based on file type")
+	rootCmd.Flags().BoolVarP(&humanReadableSize, "readable-size", "Z", false, "print file sizes in human-readable format (e.g., 1K, 234M, 2G)")
+	rootCmd.Flags().BoolVarP(&bare, "bare", "B", false, "display only file and directory names without metadata")
+	rootCmd.Flags().BoolVarP(&iconDisplay, "icons", "i", false, "allow icon display along side path.")
+
+	// Customize the built-in --version flag shorthand to -V (Cobra defaults to -v)
+	rootCmd.Flags().BoolP("version", "V", false, "display the current version of hivels")
+}
+
 func main() {
-	rootcmd.Use = filepath.Base(os.Args[0])
-	if err := rootcmd.Execute(); err != nil {
-		log.Panic(err)
+	rootCmd.Use = filepath.Base(os.Args[0]) + " [path]"
+
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
 	}
 }

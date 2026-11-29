@@ -1,15 +1,15 @@
-# 🐝 HiveLS
+# 🐝 hivels
 
-A blazing-fast, cross-platform file listing utility written in Go. **HiveLS** bridges the gap between Unix (`ls`) and Windows (`dir`) by accepting parameters from both ecosystems, organizing your directories as cleanly as a honeycomb. 
+A blazing-fast, cross-platform file listing utility written in Go. **hivels** delivers a consistent CLI experience across Linux, macOS, and Windows—organizing your directories as cleanly as a honeycomb.
 
-No matter which OS or shell you are jumping between, your muscle memory just works.
-
+No matter which OS or shell you are jumping between, your flags and output behave identically.
+![hivels terminal preview](./.display.jpg)
 ## ✨ Features
 
-* **Dual-Syntax Flag Engine:** Seamlessly handles Unix flags (`-l`, `-a`, `-R`) and Windows switches (`/B`, `/A`, `/S`) simultaneously.
-* **Git Swarm Status:** Color-codes files and adds status markers (`M`, `A`, `?`) based on live local Git states.
-* **Modern UI Elements:** Built-in support for Nerd Font icons, human-readable file sizes, and clean permission mapping.
-* **Deep Hive Sizing:** Calculates actual recursive folder sizes on the fly, unlike native tools.
+* **Unified Cross-Platform CLI:** Uses consistent short (`-`) and long (`--`) flags across Windows, macOS, and Linux.
+* **Deep Hive Sizing:** Calculates actual recursive directory sizes on the fly.
+* **Rich Visual Formatting:** Supports colorized file types, human-readable sizes, owner/group resolution, and bare output mode for scripting.
+* **Zero External Dependencies:** Built purely with the Go standard library and Cobra.
 
 ## 🚀 Installation
 
@@ -19,63 +19,83 @@ go install ://github.com
 ```
 
 ### Pre-built Binaries
-Download the latest executable for Windows, macOS, or Linux from our [Releases](https://github.com) page.
+Download the latest executable for Windows, macOS, or Linux from the [Releases](https://github.com) page.
 
 ## ⚙️ Configuration & Aliasing
 
-To completely replace your native, fragmented utilities, add the following to your shell profile configurations:
+To use `hivels` as a drop-in replacement for native listing commands, add the following aliases to your shell profile:
 
-**For Bash/Zsh (`~/.bashrc` or `~/.zshrc`):**
+**Bash / Zsh (`~/.bashrc` or `~/.zshrc`):**
 ```bash
 alias ls="hivels"
 alias dir="hivels"
 ```
 
-**For PowerShell Profile (`$PROFILE`):**
+**PowerShell (`$PROFILE`):**
 ```powershell
 Set-Alias -Name ls -Value hivels.exe
 Set-Alias -Name dir -Value hivels.exe
 ```
 
+## 💻 Usage
+
+```bash
+hivels [path] [flags]
+```
+
+**Examples:**
+```bash
+# List current directory with colors and human-readable sizes
+hivels -c -Z
+
+# Recursively list files in /var/log, sorted by largest size first
+hivels /var/log -R -S
+
+# List entries ignoring .git and node_modules
+hivels -G ".git,node_modules"
+
+# Output bare file paths only (ideal for piping to other commands)
+hivels -B
+```
+
 ## 🗺️ Parameter Reference
 
-HiveLS maps both paradigms onto a unified system logic. You can use any of these flags interchangeably:
+### Scan Controls
 
-### Display Modes & Filtering
-
-| Long Option | Unix Flag | Windows Switch | Description |
-| :--- | :--- | :--- | :--- |
-| `--all` | `-a` | `/A` | Include hidden files and system elements |
-| `--almost-all` | `-A` | *N/A* | Show hidden files, but omit `.` and `..` |
-| `--directory` | `-d` | *N/A* | List directories themselves, not their contents |
-| `--recursive`| `-R` | `/S` | Recurse into nested subdirectories |
-| `--ignore-git` | `-g` | *N/A* | Ignore git objects, directories, files |
-
-### Sorting Options
-
-| Long Option | Unix Flag | Windows Switch | Description |
-| :--- | :--- | :--- | :--- |
-| `--sort-time`| `-t` | `/O:D` | Order elements by modification time (newest first) |
-| `--sort-size`| `-S` | `/O:S` | Order elements by file size (largest first) |
-| `--sort-readable` | `-X` | `/O:E` | Order elements alphabetically by file extension |
-| `--sort-writeable` | `-r` | `/O:-` | Reverse the sorted results layout |
-| `--sort-executable` | `-f` | `/O:N` | Do not sort; list entries in directory order |
-
-### Visuals & Power-ups
-
-| Long Option | Value Choices | Description |
+| Short | Long | Description |
 | :--- | :--- | :--- |
-| `--bare` | `-1` | `/B` | Output names only,  one per line (bare format) |
-| `--color` | `always`, `auto`, `never` | Control terminal colorization |
-| `--human` | *Boolean* (`-h`) | Print sizes in human-readable formats (e.g., 1K, 234M) |
-| `--display-hidden` | *Boolean* | Enables real-time repository file-status tracking |
-| `--icons` | *Boolean* | Toggles rich Nerd Font glyph layouts for file types |
-| `--quotepath` | *Boolean* | Calculate actual recursive folder sizes on disk |
-| `--escapepath` | *Boolean* | Calculate actual recursive folder sizes on disk |
-| `--directory-first` | *Boolean* | Calculate actual recursive folder sizes on disk |
+| `-a` | `--almost-all` | Include hidden files and directories (excluding `.` and `..`) |
+| `-d` | `--directory` | List directories themselves rather than their contents |
+| `-R` | `--recursive` | Recurse into nested subdirectories |
+| `-G` | `--ignore` | Comma-separated list of file or directory patterns to ignore |
+
+### Sorting & Filtering
+
+| Short | Long | Description |
+| :--- | :--- | :--- |
+| `-x` | `--sort-by-permission` | Filter or sort entries by specific permission modes (e.g., `rwx`, `755`) |
+| `-S` | `--sort-size` | Sort entries by file size, largest first |
+| `-T` | `--sort-mtime` | Sort entries by modification time, newest first |
+
+### Visuals & Output
+
+| Short | Long | Description |
+| :--- | :--- | :--- |
+| `-c` | `--colour` | Enable colorized output based on file type |
+| `-Z` | `--readable-size` | Print file sizes in human-readable format (e.g., `1K`, `234M`, `2G`) |
+| `-B` | `--bare` | Print only file and directory paths without metadata |
+
+### General
+
+| Short | Long | Description |
+| :--- | :--- | :--- |
+| `-h` | `--help` | Display help information |
+| `-V` | `--version` | Display the current version of `hivels` |
 
 ## 🤝 Contributing
 
-Contributions, bug reports, and feature requests are highly welcome! Feel free to check the [issues page](https://github.com).
+Contributions, bug reports, and feature requests are welcome! Check out the [issues page](https://github.com) to get started.
+
+## 📄 License
 
 Licensed under the MIT License.

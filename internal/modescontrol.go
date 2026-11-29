@@ -2,15 +2,15 @@ package internal
 
 import (
 	"os"
-	"io"
 	"io/fs"
 	"sync"
 	"slices"
 	"strings"
 	"time"
-	"runtime"
 	"path/filepath"
 	"github.com/alitto/pond/v2"
+
+	"hivels/internal/optPermissionCheck"
 )
 
 type Iconmap map[string]string
@@ -37,7 +37,7 @@ type ItemMeta struct {
 
 var (
 	mux		sync.Mutex
-	ignoredItems = map[string][]string{
+	ignoredItems =	map[string][]string{
 		"files":	[]string{".git", "__pycache__"},
 		"dirs":		[]string{".gitignore", ".ignore"},
 	}
@@ -243,87 +243,6 @@ func ModesControl(xal, dir, resur bool, ignoredfps []string, targetp []string) (
 	return &itemsdata, nil
 }
 
-func getUid(dd fs.FileInfo) []string {
-	return []string{"tester1", "tester2"}
-}
-
-func isReadable(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-
-	// On some systems, opening a directory succeeds even if listing fails.
-	// ReadDir(1) ensures you can actually read its contents.
-	info, err := f.Stat()
-	if err == nil && info.IsDir() {
-		_, err = f.ReadDir(1)
-		return err == nil || err == io.EOF
-	}
-	return true
-}
-
-func isWritable(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-
-	if info.IsDir() {
-		// Create a temp file to verify actual write access on both Windows and Unix
-		tmp, err := os.CreateTemp(path, ".permcheck-*")
-		if err != nil {
-			return false
-		}
-		name := tmp.Name()
-		tmp.Close()
-		os.Remove(name)
-		return true
-	}
-
-	// O_WRONLY without O_CREATE or O_TRUNC checks write access without modifying content
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return false
-	}
-	f.Close()
-	return true
-}
-
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-
-	// For directories: check if traversable
-	if info.IsDir() {
-		_, err := os.ReadDir(path)
-		return err == nil
-	}
-
-	if runtime.GOOS == "windows" {
-		ext := strings.ToLower(filepath.Ext(path))
-		if ext == "" {
-			return false
-		}
-		pathExt := os.Getenv("PATHEXT")
-		if pathExt == "" {
-			pathExt = ".com;.exe;.bat;.cmd"
-		}
-		for _, allowed := range strings.Split(strings.ToLower(pathExt), ";") {
-			if ext == allowed {
-				return true
-			}
-		}
-		return false
-	}
-
-	// Unix-like systems: check if any execute bit (user, group, or other) is set
-	return info.Mode().Perm()&0111 != 0
-}
-
 func worker(path string, d fs.FileInfo, data *[]ItemMeta) {
 	mode := d.Mode()
 	itemInfo := ItemMeta{
@@ -331,18 +250,22 @@ func worker(path string, d fs.FileInfo, data *[]ItemMeta) {
 		IsDir:		d.IsDir(),
 		LastMDate:      d.ModTime(),
 		Icon:           fileiconmap.isIcon(d),
-		OwnerNames:	getUid(d),
+		OwnerNames:	GetUid(d),
 		Permission:	mode.String(),
 		Size:           func() int64 {
 			if d.IsDir() {
-				return int64(0)
+				s, e := GetDirSize(path)
+				if e != nil {
+					return int64(0)
+				}
+				return s
 			}
 			return d.Size()
 		}(),
                 Attributes: Attribute{
-			Writable:	isWritable(path),
-			Readable:	isReadable(path),
-			Executable:	isExecutable(path),
+			Writable:	optPermissionCheck.IsWritable(path),
+			Readable:	optPermissionCheck.IsReadable(path),
+			Executable:	optPermissionCheck.IsExecutable(path),
 		},
 	}
 

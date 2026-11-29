@@ -2,44 +2,38 @@ package internal
 
 import (
     "fmt"
-    "strings"
     "path/filepath"
+    "strings"
 
     "charm.land/lipgloss/v2"
     "charm.land/lipgloss/v2/table"
     easetime "github.com/dustin/go-humanize"
 )
 
-func PTT(d *[]ItemMeta, clr, readable, b bool) {
-    items := (*d)
+func PTT(d *[]ItemMeta, clr, readable, b, icon bool) {
+    if d == nil {
+        return
+    }
+
+    items := *d
     rows := make([][]string, 0, len(items))
 
     for _, item := range items {
-        size := func() string {
-            if readable {
-                return readableSize(item.Size)
-            }
-            return fmt.Sprintf("%d", item.Size)
-        }()
+        path := displayPath(item.Path, item.IsDir, clr)
 
-        path := func() string {
-            if item.IsDir {
-		if clr {
-                    return "\x1b[94m"+item.Path+"\x1b[0m"
-                }
-                return item.Path
-            }
-            if clr {
-                return filepath.Join("\x1b[94m"+filepath.Dir(item.Path)+"\x1b[0m", "\x1b[92m"+filepath.Base(item.Path)+"\x1b[0m")
-	    }
-            return item.Path
-        }()
-
+        // Compact mode: show paths only.
         if b {
-            rows = append(rows, []string{
-                path,
-            })
+            rows = append(rows, []string{path})
             continue
+        }
+
+        if icon && item.Icon != "" {
+            path = item.Icon + " " + path
+        }
+
+        size := fmt.Sprintf("%d B", item.Size)
+        if readable {
+            size = readableSize(item.Size)
         }
 
         rows = append(rows, []string{
@@ -47,29 +41,78 @@ func PTT(d *[]ItemMeta, clr, readable, b bool) {
             strings.Join(item.OwnerNames, " "),
             size,
             easetime.Time(item.LastMDate),
-            item.Icon+ " " +path,
+            path,
         })
     }
-// drwx------ tester1 tester2   -      2 minutes ago  📂 /d
-/*    permStyle
-    ownerStyle*/
-    pathStyle	:= lipgloss.NewStyle().Bold(false).Padding(0, 1)
-    sizeStyle	:= lipgloss.NewStyle().Bold(true).Padding(0,2)
 
-// "Perm", "Owner", "Size", "Modified", "Path").
+    if b {
+        t := table.New().
+            Border(lipgloss.HiddenBorder()).
+            StyleFunc(func(row, col int) lipgloss.Style {
+                return lipgloss.NewStyle().
+                    Foreground(lipgloss.Color("252")).
+                    Padding(0, 1)
+            }).
+            Rows(rows...)
+
+        lipgloss.Println(t.Render())
+        return
+    }
+
     t := table.New().
         Border(lipgloss.HiddenBorder()).
         StyleFunc(func(row, col int) lipgloss.Style {
-            if col == 4  {
-                return pathStyle
-            } else if col == 2 {
-                return sizeStyle
+            switch col {
+            case 0: // Permissions
+                return lipgloss.NewStyle().
+                    Foreground(lipgloss.Color("141")).
+                    Padding(0, 1)
+            case 1: // Owner
+                return lipgloss.NewStyle().
+                    Foreground(lipgloss.Color("109")).
+                    Padding(0, 1)
+            case 2: // Size
+                return lipgloss.NewStyle().
+                    Foreground(lipgloss.Color("221")).
+                    Align(lipgloss.Right).
+                    Padding(0, 1)
+            case 3: // Modified
+                return lipgloss.NewStyle().
+                    Foreground(lipgloss.Color("245")).
+                    Padding(0, 1)
+            case 4: // Name / path
+                return lipgloss.NewStyle().
+                    Foreground(lipgloss.Color("252")).
+                    Padding(0, 1)
+            default:
+                return lipgloss.NewStyle()
             }
-            return lipgloss.NewStyle().Bold(true)//.Padding(0,1)
         }).
         Rows(rows...)
 
     lipgloss.Println(t.Render())
+}
+
+func displayPath(path string, isDir, color bool) string {
+    if !color {
+        return path
+    }
+
+    if isDir {
+        return lipgloss.NewStyle().
+            Foreground(lipgloss.Color("39")).
+            Bold(true).
+            Render(path)
+    }
+
+    dir := filepath.Dir(path)
+    name := filepath.Base(path)
+
+    return lipgloss.NewStyle().
+        Foreground(lipgloss.Color("245")).
+        Render(filepath.Join(dir, lipgloss.NewStyle().
+            Foreground(lipgloss.Color("252")).
+            Render(name)))
 }
 
 func readableSize(n int64) string {
@@ -80,13 +123,13 @@ func readableSize(n int64) string {
     )
 
     switch {
-	    case n >= gb:
-        	return fmt.Sprintf("%.1f GB", float64(n)/float64(gb))
-	    case n >= mb:
-	        return fmt.Sprintf("%.1f MB", float64(n)/float64(mb))
-	    case n >= kb:
-	        return fmt.Sprintf("%.1f KB", float64(n)/float64(kb))
-	    default:
-	        return fmt.Sprintf("%d B", n)
+    case n >= gb:
+        return fmt.Sprintf("%.1f GB", float64(n)/gb)
+    case n >= mb:
+        return fmt.Sprintf("%.1f MB", float64(n)/mb)
+    case n >= kb:
+        return fmt.Sprintf("%.1f KB", float64(n)/kb)
+    default:
+        return fmt.Sprintf("%d B", n)
     }
 }
