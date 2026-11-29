@@ -3,7 +3,10 @@
 A blazing-fast, cross-platform file listing utility written in Go. **hivels** delivers a consistent CLI experience across Linux, macOS, and Windows—organizing your directories as cleanly as a honeycomb.
 
 No matter which OS or shell you are jumping between, your flags and output behave identically.
-![hivels terminal preview](./.display.jpg)
+
+![hivels terminal preview](./.display0.jpg)
+![hivels terminal preview](./.display1.jpg)
+
 ## ✨ Features
 
 * **Unified Cross-Platform CLI:** Uses consistent short (`-`) and long (`--`) flags across Windows, macOS, and Linux.
@@ -17,10 +20,6 @@ No matter which OS or shell you are jumping between, your flags and output behav
 ```bash
 go install ://github.com
 ```
-
-### Pre-built Binaries
-Download the latest executable for Windows, macOS, or Linux from the [Releases](https://github.com) page.
-
 ## ⚙️ Configuration & Aliasing
 
 To use `hivels` as a drop-in replacement for native listing commands, add the following aliases to your shell profile:
