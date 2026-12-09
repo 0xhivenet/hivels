@@ -250,7 +250,7 @@ func worker(path string, d fs.FileInfo, data *[]ItemMeta) {
 		IsDir:		d.IsDir(),
 		LastMDate:      d.ModTime(),
 		Icon:           fileiconmap.isIcon(d),
-		OwnerNames:	Getowners(d),
+		OwnerNames:	Getowners(path),
 		Permission:	mode.String(),
 		Size:           func() int64 {
 			if d.IsDir() {

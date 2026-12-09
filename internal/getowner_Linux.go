@@ -3,20 +3,21 @@
 package internal
 
 import (
-        "io/fs"
+	"os"
         "os/user"
         "strconv"
         "syscall"
 )
 
-func Getowners(info fs.FileInfo) []string {
-        if info == nil {
-                return []string{"Unavailable (No File Metadata)"}
+func Getowners(path string) []string {
+	info, e := os.Lstat(path)
+        if e != nil {
+                return []string{"No Metadata"}
         }
 
         stat, ok := info.Sys().(*syscall.Stat_t)
         if !ok || stat == nil {
-                return []string{"Unresolved Owner (Unsupported Filesystem)"}
+                return []string{"Unsupported Filesystem"}
         }
 
         uidStr := strconv.FormatUint(uint64(stat.Uid), 10)

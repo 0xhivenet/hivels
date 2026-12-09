@@ -1,16 +1,11 @@
-# Compiled binaries
 hivels
 hivels.exe
 *.exe
-*.dll
 *.so
-*.dylib
 
-# Test binary & coverage
 *.test
 *.out
 
-# OS & Editor files
 .DS_Store
 Thumbs.db
 .vscode/
