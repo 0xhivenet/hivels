@@ -1,26 +1,89 @@
-# 🐝 hivels
+# hivels
 
-A blazing-fast, cross-platform file listing utility written in Go. **hivels** delivers a consistent CLI experience across Linux, macOS, and Windows—organizing your directories as cleanly as a honeycomb.
+> A cross-platform file listing utility written in Go
 
+A cross-platform file listing utility written in Go. **hivels** delivers a consistent CLI experience across Linux, macOS, and Windows—organizing your directories as cleanly as a honeycomb.                                                
 No matter which OS or shell you are jumping between, your flags and output behave identically.
 
-![hivels terminal preview](./.display0.jpg)
-![hivels terminal preview](./.display1.jpg)
+[Repository](https://github.com/0xhivenet/hivels)
 
-## ✨ Features
+## Overview
 
-* **Unified Cross-Platform CLI:** Uses consistent short (`-`) and long (`--`) flags across Windows, macOS, and Linux.
-* **Deep Hive Sizing:** Calculates actual recursive directory sizes on the fly.
-* **Rich Visual Formatting:** Supports colorized file types, human-readable sizes, owner/group resolution, and bare output mode for scripting.
-* **Zero External Dependencies:** Built purely with the Go standard library and Cobra.
+### The problem
 
-## 🚀 Installation
+Cross-platform file listing complications
 
-### From Source (Requires Go 1.21+)
+### The solution
+
+Unified Cross-Platform listening binary tool which do not depends on any specific OS or shell. The output is always behave identically irregardless.
+
+### Who is it for?
+
+Modern age developers who want a more hybrid way of solving file-listing cross-platform tool complication issues with similar syntax, irregardless of the OS nor Shell.
+
+### Key features
+
+- **Unified Cross-Platform CLI:** Uses consistent short (`-`) and long (`--`) flags across Windows, macOS, and Linux.
+- **Deep Hive Sizing:** Calculates actual recursive directory sizes on the fly.
+- **Rich Visual Formatting:** Supports colorized file types, human-readable sizes, owner/group resolution, and bare output mode for scripting.
+- **Zero External Dependencies:** Built purely with the Go standard library and Cobra.
+
+## Screenshots & demo
+
+![List current directory with icons, colors and human-readable sizes](https://github.com/0xhivenet/hivels/display01.jpg)
+
+*List current directory with icons, colors and human-readable sizes*
+
+![Recursively list files in /var/log, sorted by largest size first](https://github.com/0xhivenet/hivels/display02.jpg)
+
+*Recursively list files in /var/log, sorted by largest size first*
+
+![Output bare file paths only](https://github.com/0xhivenet/hivels/display03.jpg)
+
+*Output bare file paths only*
+
+## Getting started
+
+### Prerequisites
+
+shell terminal, golang and git
+
+### Installation
+
+git clone https://github.com/0xhivenet/hivels
+
+cd hivels/cmd/hivels
+
+go build -o hivels . // "go build -o hivels.exe ." if windows
+
+### Quick start
+
 ```bash
-go install ://github.com
+# hivels.exe if windows.
+
+# List current directory with icons, colors and human-readable sizes
+hivels -c -i -Z
+
+
+# Recursively list files in /var/log, sorted by largest size first
+hivels /var/log -R -S
+
+# List entries ignoring .git and node_modules
+hivels -G ".git,node_modules"
+
+# Output bare file paths only (ideal for piping to other commands)
+hivels -B
 ```
-## ⚙️ Configuration & Aliasing
+
+## Usage
+
+### Examples
+
+```bash
+hivels [path] [flags]
+```
+
+### Configuration
 
 To use `hivels` as a drop-in replacement for native listing commands, add the following aliases to your shell profile:
 
@@ -36,28 +99,7 @@ Set-Alias -Name ls -Value hivels.exe
 Set-Alias -Name dir -Value hivels.exe
 ```
 
-## 💻 Usage
-
-```bash
-hivels [path] [flags]
-```
-
-**Examples:**
-```bash
-# List current directory with colors and human-readable sizes
-hivels -c -Z
-
-# Recursively list files in /var/log, sorted by largest size first
-hivels /var/log -R -S
-
-# List entries ignoring .git and node_modules
-hivels -G ".git,node_modules"
-
-# Output bare file paths only (ideal for piping to other commands)
-hivels -B
-```
-
-## 🗺️ Parameter Reference
+### CLI commands
 
 ### Scan Controls
 
@@ -90,11 +132,3 @@ hivels -B
 | :--- | :--- | :--- |
 | `-h` | `--help` | Display help information |
 | `-V` | `--version` | Display the current version of `hivels` |
-
-## 🤝 Contributing
-
-Contributions, bug reports, and feature requests are welcome! Check out the [issues page](https://github.com) to get started.
-
-## 📄 License
-
-Licensed under the MIT License.
